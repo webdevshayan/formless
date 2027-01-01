@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '@/db/client';
 import { sessions } from '@/db/schema';
 import { POST as logoutRoute } from '@/app/api/auth/logout/route';
@@ -64,19 +64,19 @@ describe('auth — register (A-T1)', () => {
 describe('auth — login / logout lifecycle (A-T2)', () => {
   it('login sets a cookie backed by a session row; logout deletes the row and clears the cookie', async () => {
     await createTestUser('life@example.com');
-    const before = await sessionCountFor({});
+    const before = await sessionCountFor();
     const loginRes = await login('life@example.com', 'correct-horse-battery');
     expect(loginRes.status).toBe(200);
     const cookies = cookieMap(loginRes);
     expect(cookies['formless_session']).toBeDefined();
 
-    expect(await sessionCountFor(cookies)).toBe(before + 1);
+    expect(await sessionCountFor()).toBe(before + 1);
 
     const logoutRes = await logoutRoute(
       makeRequest('/api/auth/logout', { method: 'POST', cookies }),
     );
     expect(logoutRes.status).toBe(204);
-    expect(await sessionCountFor({})).toBe(before);
+    expect(await sessionCountFor()).toBe(before);
     const cleared = setCookieLines(logoutRes).find((l) => l.startsWith('formless_session='));
     expect(cleared).toContain('Max-Age=0');
 
@@ -121,7 +121,7 @@ describe('auth — session resolution (A-T3)', () => {
     expect(await envelopeOf(meRes)).toEqual(UNAUTH);
     // Lazy sweep removes the presented (expired) row; the register session row
     // stays until its own read.
-    expect(await sessionCountFor({})).toBe(1);
+    expect(await sessionCountFor()).toBe(1);
   });
 
   it('a garbage or tampered cookie → 401', async () => {
@@ -184,7 +184,7 @@ describe('auth — unauthenticated forms API (A-T4)', () => {
   });
 });
 
-async function sessionCountFor(_cookies: Record<string, string>): Promise<number> {
+async function sessionCountFor(): Promise<number> {
   const rows = await getDb().select({ id: sessions.id }).from(sessions);
   return rows.length;
 }

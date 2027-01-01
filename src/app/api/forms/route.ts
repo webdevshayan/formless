@@ -51,14 +51,14 @@ async function insertFormWithSlugRetry(
   userId: string,
   name: string,
   fields: FormField[],
-  config: FormConfig,
+  config?: FormConfig,
 ): Promise<FormRow> {
   const base: Omit<FormInsertValues, 'slug'> = {
     id: randomUUID(),
     userId,
     name,
     fieldsJson: JSON.stringify(fields),
-    configJson: JSON.stringify(config),
+    configJson: JSON.stringify(config ?? {}),
     quotaUsed: 0,
     quotaPeriod: '',
     createdAt: nowSeconds(),
