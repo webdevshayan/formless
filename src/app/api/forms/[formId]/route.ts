@@ -80,8 +80,9 @@ async function applyFormPatch(row: FormRow, patch: FormPatch): Promise<FormRow> 
 /** Belt-and-braces for FK-T1: children are removed explicitly so the route is
  *  deterministic even where PRAGMA foreign_keys is not enforced. */
 async function deleteFormWithChildren(formId: string): Promise<void> {
-  const db = getDb();
-  await db.delete(notificationDeliveries).where(eq(notificationDeliveries.formId, formId));
-  await db.delete(submissions).where(eq(submissions.formId, formId));
-  await db.delete(forms).where(eq(forms.id, formId));
+  await getDb().transaction(async (tx) => {
+    await tx.delete(notificationDeliveries).where(eq(notificationDeliveries.formId, formId));
+    await tx.delete(submissions).where(eq(submissions.formId, formId));
+    await tx.delete(forms).where(eq(forms.id, formId));
+  });
 }
