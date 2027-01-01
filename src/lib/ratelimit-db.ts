@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { rateLimitHits, submissions } from '@/db/schema';
+import { submissions } from '@/db/schema';
 import { nowSeconds } from '@/lib/auth/store';
 
 /**
