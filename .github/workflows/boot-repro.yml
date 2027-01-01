@@ -16,7 +16,7 @@ jobs:
       DATABASE_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      APP_URL: https://formless.vercel.app
+      APP_URL: https://formless-xi.vercel.app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
