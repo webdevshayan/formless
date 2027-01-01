@@ -244,7 +244,8 @@ describe('S-T9 CORS', () => {
 
 describe('Rule P1 — public submits only, never reads (API-T1/T2/T3)', () => {
   it('GET /f/{formId}/submit → 405 METHOD_NOT_ALLOWED envelope', async () => {
-    const res = await submitGet(makeRequest(`/f/${formId}/submit`), paramsOf({ formId }));
+    // The handler's contract is GET with no arguments (api.md §2 API-T1).
+    const res = await submitGet();
     expect(res.status).toBe(405);
     expect((await envelopeOf(res)).code).toBe('METHOD_NOT_ALLOWED');
   });
@@ -252,10 +253,13 @@ describe('Rule P1 — public submits only, never reads (API-T1/T2/T3)', () => {
   it('no GET/any-verb /f/{formId}/submissions route exists (404 via unknown route → fallback 404 envelope)', async () => {
     // The route is not registered — there is no handler to call directly.
     // The route surface is pinned by the file layout: no submissions route
-    // under src/app/f/. Assert the module does not exist.
+    // under src/app/f/. Assert the module does not exist. The path is built
+    // at runtime (non-literal specifier) because a literal would make tsc
+    // itself reject the intentionally nonexistent module.
     let exists = true;
     try {
-      await import('@/app/f/[formId]/submissions/route');
+      const nonexistent = '@/app/f/[formId]/submissions/route';
+      await import(nonexistent);
     } catch {
       exists = false;
     }

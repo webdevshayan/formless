@@ -28,11 +28,20 @@ export function makeRequest(path: string, opts: RequestOptions = {}): NextReques
   return new NextRequest(BASE + path, init);
 }
 
-export interface RouteParams {
-  params: Promise<Record<string, string>>;
+export interface RouteParams<T extends Record<string, string> = Record<string, string>> {
+  params: Promise<T>;
 }
 
-export function paramsOf(values: Record<string, string>): RouteParams {
+/**
+ * Builds the `ctx` argument for direct route-handler invocation. Generic over
+ * the literal shape of `values` so `paramsOf({ formId })` satisfies handlers
+ * declaring `params: Promise<{ formId: string }>` — the previous
+ * `Promise<Record<string, string>>` widened the type and failed tsc at every
+ * call site (46 errors, QA finding).
+ */
+export function paramsOf<T extends Record<string, string> = Record<string, string>>(
+  values: T,
+): RouteParams<T> {
   return { params: Promise.resolve(values) };
 }
 

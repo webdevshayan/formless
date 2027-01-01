@@ -8,9 +8,13 @@ describe('SEO metadata routes', () => {
   it('robots: allow /, disallow dashboard/api/login/register, links the sitemap', () => {
     const r = robots();
     expect(r.rules).toHaveLength(1);
-    expect(r.rules[0].userAgent).toBe('*');
-    expect(r.rules[0].allow).toBe('/');
-    expect(r.rules[0].disallow).toEqual(['/dashboard', '/api', '/login', '/register']);
+    // MetadataRoute.Robots types rules as `Robots | Robots[] | string`; pin
+    // the array shape we emit.
+    const rules = r.rules as unknown as Array<{ userAgent: string; allow: string; disallow: string[] }>;
+    const rule = rules[0];
+    expect(rule.userAgent).toBe('*');
+    expect(rule.allow).toBe('/');
+    expect(rule.disallow).toEqual(['/dashboard', '/api', '/login', '/register']);
     expect(r.sitemap).toBe(`${siteUrl()}/sitemap.xml`);
   });
 
