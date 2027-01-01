@@ -72,6 +72,9 @@ describe('EMB-T5/EMB-T6 — iframe fallback page (GET /f/{id} + /embed alias)', 
     expect(html).toContain('src="/embed.js"');
     expect(html).not.toContain('<script>alert');
     expect(res.headers.getSetCookie().some((l) => l.startsWith('formless_csrf='))).toBe(true);
+    // QA MED (SEO): public form pages are not indexable — header-based noindex
+    // (the /f/ surface is a route handler, so page metadata does not apply).
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 
   it('/embed/{formId} returns the identical page (alias, ruling 1)', async () => {
