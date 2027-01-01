@@ -1,7 +1,6 @@
 name: db-diagnose
-# One-off: verify the repo's Turso secret pair actually connects and can
-# run migrations, from a GitHub Actions runner. Prints ONLY pass/fail and
-# status codes — never secret values.
+# One-off: verify the repo's Turso secret pair connects and runs migrations,
+# from a GitHub Actions runner. Prints ONLY pass/fail — never secret values.
 on:
   workflow_dispatch:
 
@@ -22,12 +21,5 @@ jobs:
           node-version: 22
       - name: Install
         run: npm install --no-audit --no-fund
-      - name: SELECT 1 via app client
-        run: |
-          node --input-type=module -e "
-          import { createClient } from '@libsql/client';
-          const c = createClient({ url: process.env.DATABASE_URL, authToken: process.env.DATABASE_AUTH_TOKEN });
-          try { const r = await c.execute('SELECT 1 AS one'); console.log('SELECT1: OK', JSON.stringify(r.rows)); }
-          catch (e) { console.log('SELECT1: FAIL', e.constructor.name, String(e.message).slice(0,120)); process.exit(1); }"
-      - name: Migrate
-        run: npm run db:migrate && echo "MIGRATE: OK"
+      - name: Migrate (proves URL and token and schema reachability)
+        run: npm run db:migrate && echo "MIGRATE_OK"
