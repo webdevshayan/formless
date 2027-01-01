@@ -10,10 +10,10 @@ must survive browsers that block third-party cookies.
 ## Decision
 `/embed.js` is a static, prebuilt script (≤ 15KB gzip, enforced by EMB-T1).
 Configuration is purely the `data-form-id` attribute; no eval/Function; no
-inline event handlers (all `addEventListener`); one fetch flow —
+inline event handlers (all `addEventListener`); one fetch flow:
 `GET /f/{form-id}/csrf` then `POST /f/{form-id}/submit` with the signed,
 form-bound CSRF token echoed against the double-submit cookie (api.md §5.2).
-Hosts with strict CSP — or where the script is blocked — use the iframe
+Hosts with strict CSP, or where the script is blocked, use the iframe
 fallback page `GET /f/{form-id}`, same-origin to the submit endpoint.
 
 ## Consequences
