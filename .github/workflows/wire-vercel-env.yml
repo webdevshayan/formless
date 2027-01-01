@@ -23,9 +23,10 @@ jobs:
         env:
             TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
             TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           set -euo pipefail
-          for NAME in TURSO_DATABASE_URL TURSO_AUTH_TOKEN; do
+          for NAME in TURSO_DATABASE_URL TURSO_AUTH_TOKEN OPENROUTER_API_KEY; do
             printf '%s' "${!NAME}" | vercel env add "$NAME" production --force --token="${{ secrets.VERCEL_TOKEN }}" || true
           done
           echo "env wired"
