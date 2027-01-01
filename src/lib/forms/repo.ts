@@ -52,6 +52,14 @@ export async function findOwnedForm(formId: string, userId: string): Promise<For
   return row as FormRow;
 }
 
+/** Public route lookup (form existence is public knowledge on /f/ routes). */
+export async function findPublicForm(formId: string): Promise<FormRow | null> {
+  const row = (
+    await getDb().select().from(forms).where(eq(forms.id, formId)).limit(1)
+  )[0];
+  return row ? (row as FormRow) : null;
+}
+
 export async function listOwnedForms(userId: string): Promise<FormRow[]> {
   const rows = await getDb()
     .select()

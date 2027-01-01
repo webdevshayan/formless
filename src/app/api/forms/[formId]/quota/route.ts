@@ -1,0 +1,26 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { enforceSessionRateLimit, requireUser } from '@/lib/auth/guard';
+import { ApiError, apiHandler } from '@/lib/http';
+import { findOwnedForm } from '@/lib/forms/repo';
+import { effectiveQuota } from '@/lib/quota';
+
+export const runtime = 'nodejs';
+
+interface RouteContext {
+  params: Promise<{ formId: string }>;
+}
+
+/** D-T3: {used, limit, period, plan_tier} for the quota widget. */
+export async function GET(request: NextRequest, ctx: RouteContext): Promise<NextResponse> {
+  return apiHandler(async () => {
+    const user = await requireUser(request);
+    enforceSessionRateLimit(user.id, 'quota');
+    const { formId } = await ctx.params;
+    const form = await findOwnedForm(formId, user.id);
+    if (!form) throw new ApiError(404, 'NOT_FOUND', 'Form not found');
+    return NextResponse.json({
+      ...effectiveQuota(form),
+      plan_tier: 'free',
+    });
+  });
+}
