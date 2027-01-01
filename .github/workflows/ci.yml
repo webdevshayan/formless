@@ -28,3 +28,5 @@ jobs:
         run: npm run build
       - name: Lint
         run: npm run lint --if-present
+      - name: Typecheck (includes test files)
+        run: npx tsc --noEmit
