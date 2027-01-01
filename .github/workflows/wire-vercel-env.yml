@@ -35,5 +35,5 @@ jobs:
           wire DATABASE_AUTH_TOKEN SRC_DATABASE_AUTH_TOKEN
           wire ENCRYPTION_KEY SRC_ENCRYPTION_KEY
           wire OPENROUTER_API_KEY SRC_OPENROUTER_API_KEY
-          printf 'https://formless.vercel.app' | vercel env add APP_URL production --force --token="$VERCEL_TOKEN"
+          printf 'https://formless-xi.vercel.app' | vercel env add APP_URL production --force --token="$VERCEL_TOKEN"
           echo "env wiring complete"
