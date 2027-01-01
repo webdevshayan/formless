@@ -6,6 +6,9 @@ import { apiHandler } from '@/lib/http';
 
 export const runtime = 'nodejs';
 
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
+
 /** A-T2: 204, session row deleted, cookie cleared. Idempotent. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   return apiHandler(async () => {

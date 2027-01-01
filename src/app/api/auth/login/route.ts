@@ -15,6 +15,9 @@ import { parseJsonBody, parseWith } from '@/lib/request';
 
 export const runtime = 'nodejs';
 
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
+
 const credentials = z.object({
   email: z.string().email().max(200),
   password: z.string().min(1).max(200),
