@@ -23,9 +23,9 @@ export class ResendEmailProvider {
     if (!apiKey || !to) {
       return { status: 'failed', error: apiKey ? 'no-recipient' : 'no-api-key', attempts: 1 };
     }
-    const appDomain = appDomain();
+    const domain = appDomain();
     return postJsonWithPolicy('https://api.resend.com/emails', {
-      from: `Formless <notifications@${appDomain}>`,
+      from: `Formless <notifications@${domain}>`,
       to: [to],
       subject: `[Formless] ${payload.formName} — new submission`,
       text: renderPlainText(payload),

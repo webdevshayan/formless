@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db/client';
-import { notificationDeliveries, submissions } from '@/db/schema';
+import { forms, notificationDeliveries, submissions, users } from '@/db/schema';
 import { dispatchNotifications } from '@/lib/notify/dispatch';
 import { TelegramProvider } from '@/lib/notify/telegram';
 import { ResendEmailProvider } from '@/lib/notify/email';
@@ -36,7 +36,19 @@ async function submissionRow(submissionId: string) {
   return (await getDb().select().from(submissions).where(eq(submissions.id, submissionId)))[0];
 }
 
-beforeEach(resetTables);
+beforeEach(async () => {
+  await resetTables();
+  // FK fixture (data.md §2/§5): seeded submissions + delivery rows reference
+  // form 'f1', so the parent user + form rows must exist first.
+  const db = getDb();
+  await db.insert(users).values({
+    id: 'notify-user', email: 'notify-owner@example.com', passwordHash: 'x:y', createdAt: 0,
+  });
+  await db.insert(forms).values({
+    id: 'f1', userId: 'notify-user', name: 'Contact', slug: 'notify-contact',
+    fieldsJson: '[]', configJson: '{}', createdAt: 0,
+  });
+});
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -76,7 +88,9 @@ describe('N-T2 configured happy path (mock API)', () => {
     });
     const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal('fetch', fetchSpy);
-    await dispatchNotifications(payload(), [new TelegramProvider()], {});
+    // The seeded row (and the notified_at assertion below) is submission 's2'
+    // — the payload must reference that same submission id.
+    await dispatchNotifications(payload({ submissionId: 's2' }), [new TelegramProvider()], {});
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://api.telegram.org/bottest-token/sendMessage');
@@ -121,7 +135,9 @@ describe('N-T2 configured happy path (mock API)', () => {
 
   it('token set but no chat id → failed no-chat-id, single attempt, no fetch', async () => {
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 't');
-    vi.stubEnv('TELEGRAM_CHAT_ID', '');
+    // Absence (not '') — the env schema rejects empty strings (min(1)), and
+    // notifications.md §2 resolves chat_id via the env only when it is set.
+    delete process.env.TELEGRAM_CHAT_ID;
     resetEnvForTests();
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
@@ -144,11 +160,16 @@ describe('N-T4/N-T5/N-T6 — retry/timeout policy', () => {
       );
       vi.stubGlobal('fetch', fetchSpy);
       const pending = postJsonWithPolicy('https://x.test', {});
-      vi.advanceTimersByTime(10_000);
+      // Drive the WHOLE policy on virtual time (notifications.md §4): each
+      // attempt aborts at 10s and a timeout is a transient network error, so
+      // it is retried with 1s/3s backoff — 3 attempts × 10s + 1s + 3s = 34s.
+      // advanceTimersByTimeAsync flushes the microtasks that schedule the
+      // chained backoff sleeps, which a single synchronous advance misses.
+      await vi.advanceTimersByTimeAsync(35_000);
       const result = await pending;
       expect(result.status).toBe('failed');
       expect(result.error).toBe('timeout');
-      expect(result.attempts).toBe(1);
+      expect(result.attempts).toBe(3);
     } finally {
       vi.useRealTimers();
     }
@@ -206,7 +227,10 @@ describe('N-T8 Resend stub in both key states', () => {
   it('key absent → isConfigured false → dispatcher skipped', async () => {
     const email = new ResendEmailProvider();
     expect(email.isConfigured()).toBe(false);
-    const sendSpy = vi.fn();
+    // The stub must honor the NotificationProvider contract (notifications.md
+    // §1): send() resolves to a SendResult — a bare vi.fn() returning undefined
+    // is out of contract and not something the dispatcher defends against.
+    const sendSpy = vi.fn(async () => ({ status: 'sent', attempts: 1 }) as SendResult);
     const result = await dispatchNotifications(payload(), [provider({ name: 'email', send: sendSpy })], {});
     expect(result).toBeUndefined();
   });
