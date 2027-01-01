@@ -19,11 +19,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // nosniff + referrer apply to the frameable fallback pages too.
+        // nosniff + referrer apply to the frameable fallback pages too, and
+        // Permissions-Policy is safe on every route (no route uses camera,
+        // microphone, or geolocation — denying it on the embed fallback pages
+        // cannot break customers embedding those pages).
         source: '/:path*',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
       {

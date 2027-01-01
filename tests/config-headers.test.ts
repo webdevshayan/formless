@@ -30,6 +30,9 @@ describe('security headers (next.config.ts)', () => {
     const everywhere = await findSet('/:path*');
     expect(headerValue(everywhere, 'X-Content-Type-Options')).toBe('nosniff');
     expect(headerValue(everywhere, 'Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+    expect(headerValue(everywhere, 'Permissions-Policy')).toBe(
+      'camera=(), microphone=(), geolocation=()',
+    );
     expect(everywhere?.headers.some((h) => h.key === 'X-Frame-Options')).toBe(false);
   });
 
