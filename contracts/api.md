@@ -93,16 +93,26 @@ Steps run in order; each short-circuits with the listed error:
    the check authoritative even when a browser blocks the third-party cookie in
    the cross-origin embed; the cookie match is the second factor that always
    holds for the same-origin iframe fallback.
-3. Rate limit: submissions for (form_id, ip_hash) in the last 60s ≥ 10 → 429
-   RATE_LIMITED + `Retry-After`.
-4. Quota (D4): form's `quota_used` ≥ 50 for the current month period (free
-   tier) → 429 QUOTA_EXCEEDED.
+3. Rate limit (QA round: ATOMIC): one rate-limit hit is recorded FIRST by a
+   conditional `INSERT ... SELECT ... WHERE count < 10` into rate_limit_hits
+   (data.md §5.5) — the window count is enforced inside that single statement,
+   so a parallel burst can never all read a stale count. When the hit is not
+   admitted (10 hits in the last 60s) → 429 RATE_LIMITED + `Retry-After`;
+   rejected requests insert no row.
+4. Quota (D4, QA round: ATOMIC): one conditional `UPDATE forms SET
+   quota_used = quota_used + 1 WHERE id = ? AND (CASE WHEN quota_period =
+   current THEN quota_used ELSE 0 END) < 50` reserves quota — guard evaluated
+   atomically with the increment, so a burst admits exactly 50 − used
+   requests; loser → 429 QUOTA_EXCEEDED. A request that fails after reserving
+   but before storing (e.g. step 5 → 400) releases its reservation.
 5. Validate `data` against fields_json → 400 VALIDATION_ERROR (required missing,
    email malformed, select value not in options); unknown keys dropped.
 6. Spam pipeline (ADR-002): honeypot → heuristics → optional LLM. Score stored,
    never silently drops the submission.
-7. INSERT submission; `quota_used++`; dispatch notifications (M4); respond
-   202 `{ok:true, id}`. Notification outcome NEVER changes the 202 (S-T10).
+7. INSERT submission; respond 202 `{ok:true, id}` (quota already reserved in
+   step 4). Notifications (M4) dispatch AFTER the 202 is sent — waitUntil
+   (`next/server` `after` on Vercel), fire-and-forget with logged .catch
+   elsewhere. Notification outcome NEVER changes the 202 (S-T10).
 
 | ID | Gate |
 |---|---|
