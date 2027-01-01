@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+const BASE = 'http://formless.test';
+
+export interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  cookies?: Record<string, string>;
+}
+
+export function makeRequest(path: string, opts: RequestOptions = {}): NextRequest {
+  const headers = new Headers(opts.headers);
+  const cookieHeader = Object.entries(opts.cookies ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+  if (cookieHeader) headers.set('cookie', cookieHeader);
+  const init: RequestInit = { method: opts.method ?? 'GET', headers };
+  if (opts.body !== undefined) {
+    headers.set('content-type', 'application/json');
+    init.body = JSON.stringify(opts.body);
+  }
+  return new NextRequest(BASE + path, init);
+}
+
+export interface RouteParams {
+  params: Promise<Record<string, string>>;
+}
+
+export function paramsOf(values: Record<string, string>): RouteParams {
+  return { params: Promise.resolve(values) };
+}
+
+/** Parses all Set-Cookie headers into a name → value map. */
+export function cookieMap(response: NextResponse): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const line of response.headers.getSetCookie()) {
+    const pair = line.split(';')[0] ?? '';
+    const eq = pair.indexOf('=');
+    if (eq > 0) map[pair.slice(0, eq)] = pair.slice(eq + 1);
+  }
+  return map;
+}
+
+export function setCookieLines(response: NextResponse): string[] {
+  return response.headers.getSetCookie();
+}
+
+export async function envelopeOf(response: NextResponse): Promise<{ error: string; code: string }> {
+  return (await response.json()) as { error: string; code: string };
+}
