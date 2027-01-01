@@ -6,6 +6,9 @@ import { CSRF_COOKIE, CSRF_TTL_SECONDS, issueCsrfToken } from '@/lib/csrf';
 
 export const runtime = 'nodejs';
 
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
+
 interface RouteContext {
   params: Promise<{ formId: string }>;
 }
@@ -27,6 +30,10 @@ export async function GET(request: NextRequest, ctx: RouteContext): Promise<Next
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
         'x-frame-options': 'ALLOWALL',
+        // QA MED (SEO): public form pages must not be indexed. /f/{id} is a
+        // route handler (no page metadata), so noindex ships as a header —
+        // crawlers can honor it because robots.txt does not disallow /f/.
+        'x-robots-tag': 'noindex, nofollow',
       },
     });
     response.cookies.set(CSRF_COOKIE, token, {

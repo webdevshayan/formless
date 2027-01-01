@@ -109,7 +109,17 @@
     status.className = 'fl-status' + (isError ? ' fl-status-error' : ' fl-status-ok');
   }
 
-  function mount(root, formId) {
+  // QA round: mount() wipes the root container before appending the form,
+  // which also deleted the injected stylesheet and made every embedded form
+  // render unstyled — with the honeypot plainly visible. The stylesheet is
+  // re-appended after every wipe so `.fl-hp{position:absolute;left:-9999px}`
+  // actually applies.
+  function mount(root, formId, style) {
+    function reAppendAfterWipe(node) {
+      root.innerHTML = '';
+      if (style) root.appendChild(style);
+      root.appendChild(node);
+    }
     return fetch(apiUrl(formId, '/csrf'), { credentials: 'include' })
       .then(function (res) {
         if (!res.ok) throw new Error('csrf ' + res.status);
@@ -148,8 +158,7 @@
               );
             });
         });
-        root.innerHTML = '';
-        root.appendChild(form);
+        reAppendAfterWipe(form);
       })
       .catch(function () {
         // Degrade to the same-origin iframe fallback (ADR-003).
@@ -158,8 +167,7 @@
         frame.style.width = '100%';
         frame.style.minHeight = '420px';
         frame.style.border = '0';
-        root.innerHTML = '';
-        root.appendChild(frame);
+        reAppendAfterWipe(frame);
       });
   }
 
@@ -183,7 +191,7 @@
       document.body.appendChild(root);
     }
     if (!formId) return;
-    mount(root, formId);
+    mount(root, formId, style);
   }
 
   if (document.readyState === 'loading') {

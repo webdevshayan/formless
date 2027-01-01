@@ -57,3 +57,18 @@ export const notificationDeliveries = sqliteTable('notification_deliveries', {
   errorText: text('error_text'),
   createdAt: integer('created_at').notNull(),
 }, (t) => [index('deliveries_sub_idx').on(t.submissionId)]);
+
+/**
+ * QA fix: per-(form, ip) rate-limit hits for the 10/min submit limiter. The
+ * hit is recorded by a single conditional INSERT ... SELECT (see
+ * ratelimit-db.ts) BEFORE counting, so a parallel burst can never all read a
+ * stale count (the old read-count-then-check-then-write pattern never fired
+ * under latency). Rows are prunable (created_at); only the current sliding
+ * window is ever counted.
+ */
+export const rateLimitHits = sqliteTable('rate_limit_hits', {
+  id: text('id').primaryKey(),
+  formId: text('form_id').notNull().references(() => forms.id, { onDelete: 'cascade' }),
+  ipHash: text('ip_hash').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (t) => [index('rate_hits_window_idx').on(t.formId, t.ipHash, t.createdAt)]);

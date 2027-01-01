@@ -108,6 +108,24 @@ deletes rows, never edits them.
 the submission. The dashboard renders NULL as "delivery pending", not as an
 error (ADR-001, D-T4).
 
+## 5.5 rate_limit_hits (QA round: atomic 10/min/IP submit limiter)
+
+| column | type | constraints |
+|---|---|---|
+| id | TEXT | PK |
+| form_id | TEXT | NOT NULL FK → forms.id ON DELETE CASCADE |
+| ip_hash | TEXT | NOT NULL — same §4.1 contract as submissions.ip_hash |
+| created_at | INTEGER | NOT NULL — unix seconds; window membership |
+
+One row per rate-limit check that admitted a submit attempt, recorded by a
+single conditional `INSERT ... SELECT ... WHERE count < limit` (atomic: the
+count guard is evaluated with the insert under the write lock). This replaces
+the old read-submissions-count-then-check-then-write pattern, which never
+fired under latency: a parallel burst all read the same stale count. Requests
+rejected with 429 insert no row (they consume no hit). Rows are prunable —
+only the current 60s sliding window is ever counted; velocity scoring
+(ADR-002) still reads `submissions`, not this table.
+
 ## 6. Indexes
 
 | name | table | columns | serves |
@@ -115,10 +133,11 @@ error (ADR-001, D-T4).
 | forms_slug_uq | forms | slug UNIQUE | public form lookup |
 | forms_user_idx | forms | user_id | dashboard form list |
 | subs_form_created_idx | submissions | form_id, created_at DESC | submissions list, velocity window |
-| subs_form_ip_idx | submissions | form_id, ip_hash, created_at | 10/min/IP limiter |
+| subs_form_ip_idx | submissions | form_id, ip_hash, created_at | velocity window |
 | subs_form_score_idx | submissions | form_id, spam_score | dashboard spam filter |
 | sess_user_idx | sessions | user_id | logout-all, expiry sweep |
 | deliveries_sub_idx | notification_deliveries | submission_id | notified_at reconciliation |
+| rate_hits_window_idx | rate_limit_hits | form_id, ip_hash, created_at | 10/min/IP limiter window |
 
 ## 7. Migrations (reversible)
 

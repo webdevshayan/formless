@@ -1,3 +1,21 @@
+import type { Metadata } from 'next';
+
+// QA MED (SEO): canonical + Open Graph for the only indexable page in v0.1.
+export const metadata: Metadata = {
+  title: 'Formless — one script tag, forms in your Telegram',
+  description:
+    'Paste one script tag on your site. Submissions land in your Telegram with a spam filter in front.',
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: 'Formless — one script tag, forms in your Telegram',
+    description:
+      'Paste one script tag on your site. Submissions land in your Telegram with a spam filter in front.',
+    url: '/',
+    siteName: 'Formless',
+    type: 'website',
+  },
+};
+
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-6 px-6">

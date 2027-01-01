@@ -12,6 +12,9 @@ interface RouteContext {
 
 export const runtime = 'nodejs';
 
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: NextRequest, ctx: RouteContext): Promise<NextResponse> {
   return fallbackGet(request, ctx);
 }

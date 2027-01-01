@@ -1,8 +1,9 @@
+import { after } from 'next/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { preflightResponse, withCors } from '@/lib/cors';
 import { ApiError, apiHandler, errorResponse } from '@/lib/http';
 import { parseJsonBody, clientIpFrom } from '@/lib/request';
-import { effectiveQuota, incrementQuota, FREE_MONTHLY_LIMIT } from '@/lib/quota';
+import { releaseQuota, reserveQuota } from '@/lib/quota';
 import { dispatchNotifications } from '@/lib/notify/dispatch';
 import { TelegramProvider } from '@/lib/notify/telegram';
 import { ResendEmailProvider } from '@/lib/notify/email';
@@ -10,7 +11,7 @@ import type { NotificationPayload } from '@/lib/notify/types';
 import { findPublicForm, type FormRow } from '@/lib/forms/repo';
 import { CSRF_COOKIE, csrfCheckPasses } from '@/lib/csrf';
 import {
-  isRateLimited,
+  enforceSubmitRateLimit,
   scoreWithVelocity,
   storeSubmission,
   validateOrThrow,
@@ -18,9 +19,13 @@ import {
 import { HONEYPOT_FIELD, validateSubmissionData } from '@/lib/submit/data';
 import { ipHash } from '@/lib/iphash';
 import { nowSeconds } from '@/lib/auth/store';
+import type { SpamResult } from '@/lib/spam/scorer';
 import type { FormConfig, FormField } from '@/lib/forms/schema';
 
 export const runtime = 'nodejs';
+
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
 
 interface RouteContext {
   params: Promise<{ formId: string }>;
@@ -55,26 +60,38 @@ async function submitPipeline(
   }
 
   const ipHashValue = ipHash(clientIpFrom(request)); // step 3 → 429
-  if (await isRateLimited(form.id, ipHashValue)) {
-    throw new ApiError(429, 'RATE_LIMITED', 'Too many submissions. Try again shortly.', 60);
-  }
+  // Atomic: the hit is recorded FIRST and the window count is enforced inside
+  // the same statement — a parallel burst can never all read a stale count.
+  await enforceSubmitRateLimit(form.id, ipHashValue);
 
-  const quota = effectiveQuota(form); // step 4 → 429 QUOTA_EXCEEDED
-  if (quota.used >= FREE_MONTHLY_LIMIT) {
+  // step 4 → 429 QUOTA_EXCEEDED. Atomic conditional increment (guard evaluated
+  // with the increment under the write lock) — can never accept 51 at a limit
+  // of 50, unlike the old read-then-increment pattern.
+  if (!(await reserveQuota(form.id))) {
     throw new ApiError(429, 'QUOTA_EXCEEDED', 'Monthly submission quota reached', 3600);
   }
 
-  const fields = JSON.parse(form.fieldsJson) as FormField[];
-  const body = await parseJsonBody(request);
-  const raw = dataObjectOf(body);
-  const honeypotValue = typeof raw[HONEYPOT_FIELD] === 'string' ? raw[HONEYPOT_FIELD] : '';
-  const values = validateOrThrow(validateSubmissionData(raw, fields)); // step 5 → 400
+  let fields: FormField[];
+  let values: Record<string, string>;
+  let spam: SpamResult;
+  let submissionId: string;
+  try {
+    fields = JSON.parse(form.fieldsJson) as FormField[];
+    const body = await parseJsonBody(request);
+    const raw = dataObjectOf(body);
+    const honeypotValue = typeof raw[HONEYPOT_FIELD] === 'string' ? raw[HONEYPOT_FIELD] : '';
+    values = validateOrThrow(validateSubmissionData(raw, fields)); // step 5 → 400
 
-  const spam = await scoreWithVelocity(form.id, ipHashValue, honeypotValue, values, fields); // step 6
-  const submissionId = await storeSubmission(form.id, values, ipHashValue, spam); // step 7
-  await incrementQuota(form.id);
+    spam = await scoreWithVelocity(form.id, ipHashValue, honeypotValue, values, fields); // step 6
+    submissionId = await storeSubmission(form.id, values, ipHashValue, spam); // step 7
+  } catch (e) {
+    // The reservation must not outlive a rejected request (Q-T1: quota counts
+    // accepted submissions only).
+    await releaseQuota(form.id);
+    throw e;
+  }
 
-  await dispatchQuietly(form, submissionId, values, fields, spam.score); // step 8 (S-T10)
+  dispatchAfterResponse(form, submissionId, values, fields, spam.score); // step 8 (S-T10)
   return NextResponse.json({ ok: true, id: submissionId }, { status: 202 });
 }
 
@@ -106,5 +123,27 @@ async function dispatchQuietly(
     await dispatchNotifications(payload, [new TelegramProvider(), new ResendEmailProvider()], config);
   } catch (e) {
     console.error('[submit] dispatch failed (submission still stored):', e);
+  }
+}
+
+/**
+ * Step 8 (QA MED): notifications no longer run inside the request path — the
+ * submit latency no longer includes provider round-trips. Uses next/server
+ * `after` (waitUntil on Vercel); where no request scope exists (direct handler
+ * invocation in tests, non-Next runtimes) it degrades to fire-and-forget with
+ * a logged .catch — the same containment pattern as dispatchQuietly.
+ */
+function dispatchAfterResponse(
+  form: FormRow,
+  submissionId: string,
+  values: Record<string, string>,
+  fields: FormField[],
+  spamScore: number,
+): void {
+  const task = () => dispatchQuietly(form, submissionId, values, fields, spamScore);
+  try {
+    after(task);
+  } catch {
+    void task().catch((e) => console.error('[submit] post-response dispatch failed:', e));
   }
 }

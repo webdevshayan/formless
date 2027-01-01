@@ -72,6 +72,9 @@ describe('EMB-T5/EMB-T6 — iframe fallback page (GET /f/{id} + /embed alias)', 
     expect(html).toContain('src="/embed.js"');
     expect(html).not.toContain('<script>alert');
     expect(res.headers.getSetCookie().some((l) => l.startsWith('formless_csrf='))).toBe(true);
+    // QA MED (SEO): public form pages are not indexable — header-based noindex
+    // (the /f/ surface is a route handler, so page metadata does not apply).
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 
   it('/embed/{formId} returns the identical page (alias, ruling 1)', async () => {
@@ -149,36 +152,50 @@ describe('embed script executes against a fixture DOM', () => {
       honeypotEnabled: true,
     };
     const created: Array<{ tag: string; attrs: Record<string, string> }> = [];
-    const elementStub = () => ({
-      className: '',
-      textContent: '',
-      value: '',
-      id: '',
-      name: '',
-      type: '',
-      required: false,
-      placeholder: '',
-      tabIndex: 0,
-      style: {},
-      children: [] as unknown[],
-      appendChild(child: unknown) {
-        this.children.push(child);
-        return child;
-      },
-      setAttribute(k: string, v: string) {
-        (this.attrs ??= {})[k] = v;
-      },
-      getAttribute(k: string) {
-        return (this.attrs ?? {})[k] ?? null;
-      },
-      addEventListener() {},
-      reset() {},
-      querySelector() {
-        return { textContent: '', className: '' };
-      },
-      attrs: {} as Record<string, string>,
-    });
-    const rootStub = { ...elementStub(), innerHTML: '' };
+    const elementStub = () => {
+      const node = {
+        className: '',
+        textContent: '',
+        value: '',
+        id: '',
+        name: '',
+        type: '',
+        required: false,
+        placeholder: '',
+        tabIndex: 0,
+        style: {} as Record<string, string>,
+        children: [] as unknown[],
+        appendChild(child: unknown) {
+          this.children.push(child);
+          return child;
+        },
+        setAttribute(k: string, v: string) {
+          (this.attrs ??= {})[k] = v;
+        },
+        getAttribute(k: string) {
+          return (this.attrs ?? {})[k] ?? null;
+        },
+        addEventListener() {},
+        reset() {},
+        querySelector() {
+          return { textContent: '', className: '' };
+        },
+        attrs: {} as Record<string, string>,
+        parentNode: null as unknown,
+      };
+      // Model the real DOM: assigning innerHTML = '' empties the children list.
+      // Without this, a test could not catch mount() wiping the stylesheet.
+      let html = '';
+      Object.defineProperty(node, 'innerHTML', {
+        get: () => html,
+        set: (v: string) => {
+          html = v;
+          if (v === '') node.children.length = 0;
+        },
+      });
+      return node;
+    };
+    let rootStub: ReturnType<typeof elementStub> | undefined;
     const scriptNode = { ...elementStub(), src: 'https://app.test/embed.js' };
     scriptNode.attrs = { 'data-form-id': formId };
     scriptNode.parentNode = { insertBefore: () => {} };
@@ -186,8 +203,10 @@ describe('embed script executes against a fixture DOM', () => {
       currentScript: scriptNode,
       readyState: 'complete',
       createElement: (tag: string) => {
-        created.push({ tag, attrs: {} });
-        return tag === 'div' ? rootStub : elementStub();
+        const node = elementStub();
+        if (tag === 'div' && !rootStub) rootStub = node; // boot() creates the root container first
+        created.push({ tag, attrs: node.attrs });
+        return node;
       },
       querySelector: () => null,
       body: { appendChild: () => {} },
@@ -203,25 +222,42 @@ describe('embed script executes against a fixture DOM', () => {
     // the actual render, not just for the fetch call.
     await vi.waitFor(() => {
       expect(
-        rootStub.children.some(
+        rootStub?.children.some(
           (c) => typeof c === 'object' && c !== null && (c as { className?: string }).className === 'fl-form',
         ),
       ).toBe(true);
     });
-    // The shared div stub makes the rendered tree cyclic (the form's field
-    // wrappers ARE the root stub), so collect rendered input names with a
-    // cycle-safe walk instead of JSON.stringify.
-    const names: string[] = [];
+    expect(rootStub).toBeDefined();
+    // Cycle-safe walk over the rendered tree; collect every node.
+    const nodes: Array<{ name?: string; className?: string; textContent?: string; children?: unknown[] }> = [];
     const walk = (node: unknown, seen: Set<object>): void => {
       if (!node || typeof node !== 'object' || seen.has(node)) return;
       seen.add(node);
       const n = node as { name?: string; children?: unknown[] };
-      if (n.name) names.push(n.name);
+      nodes.push(n as { name?: string; className?: string; textContent?: string; children?: unknown[] });
       for (const child of n.children ?? []) walk(child, seen);
     };
     walk(rootStub, new Set<object>());
     // honeypot input exists and is named _formless_check
+    const names = nodes.map((n) => n.name).filter((v): v is string => Boolean(v));
     expect(names).toContain('_formless_check');
     expect(names).toContain('source');
+
+    // QA fix (HIGH): the injected stylesheet must survive mount()'s root wipe —
+    // without it every embedded form rendered unstyled and the honeypot was
+    // visibly exposed to humans.
+    const styleSurvived = rootStub?.children.some((c) => {
+      const t = (c as { textContent?: unknown })?.textContent;
+      return typeof t === 'string' && t.includes('.fl-hp{position:absolute');
+    });
+    expect(styleSurvived).toBe(true);
+    // the honeypot input sits inside a wrapper carrying the hidden-position class
+    const hpWrapper = nodes.find((n) => n.className === 'fl-hp');
+    expect(hpWrapper).toBeDefined();
+    expect(
+      hpWrapper?.children?.some(
+        (c) => typeof c === 'object' && c !== null && (c as { name?: string }).name === '_formless_check',
+      ),
+    ).toBe(true);
   });
 });

@@ -6,6 +6,9 @@ import { listSubmissionsPage, toSubmissionDto } from '@/lib/submissions/repo';
 
 export const runtime = 'nodejs';
 
+// QA (MED): DB-reading routes must never be statically snapshotted.
+export const dynamic = 'force-dynamic';
+
 interface RouteContext {
   params: Promise<{ formId: string }>;
 }
