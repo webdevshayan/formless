@@ -171,7 +171,7 @@ describe('embed script executes against a fixture DOM', () => {
       getAttribute(k: string) {
         return (this.attrs ?? {})[k] ?? null;
       },
-      addEventListener(_e: string, _cb: () => void) {},
+      addEventListener() {},
       reset() {},
       querySelector() {
         return { textContent: '', className: '' };
@@ -199,13 +199,29 @@ describe('embed script executes against a fixture DOM', () => {
     expect(() => fn(windowStub, fakeDocument, fetchMock)).not.toThrow();
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0][0]).toContain(`/f/${formId}/csrf`);
-    const formRoot = rootStub.children.find(
-      (c) => typeof c === 'object' && c !== null && (c as { className?: string }).className === 'fl-form',
-    );
-    expect(formRoot).toBeDefined();
+    // The form mounts in a later tick than the csrf fetch resolves — wait for
+    // the actual render, not just for the fetch call.
+    await vi.waitFor(() => {
+      expect(
+        rootStub.children.some(
+          (c) => typeof c === 'object' && c !== null && (c as { className?: string }).className === 'fl-form',
+        ),
+      ).toBe(true);
+    });
+    // The shared div stub makes the rendered tree cyclic (the form's field
+    // wrappers ARE the root stub), so collect rendered input names with a
+    // cycle-safe walk instead of JSON.stringify.
+    const names: string[] = [];
+    const walk = (node: unknown, seen: Set<object>): void => {
+      if (!node || typeof node !== 'object' || seen.has(node)) return;
+      seen.add(node);
+      const n = node as { name?: string; children?: unknown[] };
+      if (n.name) names.push(n.name);
+      for (const child of n.children ?? []) walk(child, seen);
+    };
+    walk(rootStub, new Set<object>());
     // honeypot input exists and is named _formless_check
-    const serialized = JSON.stringify(rootStub.children);
-    expect(serialized).toContain('_formless_check');
-    expect(serialized).toContain('source');
+    expect(names).toContain('_formless_check');
+    expect(names).toContain('source');
   });
 });

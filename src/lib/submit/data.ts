@@ -3,6 +3,9 @@ import type { FormField } from '@/lib/forms/schema';
 /**
  * S-T7: payload validated against fields_json. Unknown keys dropped at the
  * boundary; values normalized to strings; required/email/select rules enforced.
+ * An empty string counts as "not provided" — the embed script (ADR-003) posts
+ * every named input, so untouched optional fields arrive as '' and must not
+ * fail email/select validation; a required field still fails (S-T7).
  * The honeypot field is never part of stored data.
  */
 
@@ -28,6 +31,12 @@ export function validateSubmissionData(
       continue;
     }
     const value = normalizeValue(raw[field.id]);
+    if (value === '') {
+      if (field.required) {
+        return { ok: false, message: `Field "${field.label}" is required` };
+      }
+      continue;
+    }
     if (field.type === 'email' && !EMAIL_PATTERN.test(value)) {
       return { ok: false, message: `Field "${field.label}" must be a valid email address` };
     }
