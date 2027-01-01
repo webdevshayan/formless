@@ -141,7 +141,16 @@ describe('FK-T1 — deletes cascade (data.md §8)', () => {
     const uid = randomUUID();
     await getDb().insert(users).values({ id: uid, email: 'cascade@example.com', passwordHash: 'x:y', createdAt: 1 });
     await getDb().insert(sessions).values({ id: 'sess1', userId: uid, expiresAt: 9999999999, createdAt: 1 });
+    await getDb().insert(forms).values({
+      id: 'cascade-form', userId: uid, name: 'Cascade', slug: 'cascade-form',
+      fieldsJson: '[]', configJson: '{}', createdAt: 1,
+    });
     await getDb().delete(users).where(eq(users.id, uid));
-    expect(await (await import('./helpers/db')).countRows('sessions')).toBe(0);
+    // The register route (beforeEach) leaves a session for the OTHER user, so
+    // the cascade must be scoped to the deleted user's rows (data.md §8).
+    const leftSessions = await getDb().select().from(sessions).where(eq(sessions.userId, uid));
+    expect(leftSessions.length).toBe(0);
+    const leftForms = await getDb().select().from(forms).where(eq(forms.userId, uid));
+    expect(leftForms.length).toBe(0);
   });
 });
