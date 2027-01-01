@@ -1,0 +1,44 @@
+name: boot-repro
+# One-off: boot the full app with production-equivalent env on the runner and
+# probe / plus /health. Prints ONLY HTTP status codes and exit evidence.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      DATABASE_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      APP_URL: https://formless.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Migrate
+        run: npm run db:migrate && echo "MIGRATE_OK"
+      - name: Build
+        run: npm run build
+      - name: Boot and probe
+        run: |
+          set -euo pipefail
+          npx next start -p 3111 > boot.log 2>&1 &
+          SERVER_PID=$!
+          sleep 8
+          CODE_HOME=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:3111/ || echo 000)
+          CODE_HEALTH=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:3111/health || echo 000)
+          echo "runner boot / -> $CODE_HOME"
+          echo "runner boot /health -> $CODE_HEALTH"
+          grep -E "Error|error" boot.log | head -5 || echo "no error lines in boot log"
+          kill $SERVER_PID || true
+          if [ "$CODE_HOME" != "200" ]; then echo "BOOT_REPRO_HOME_NOT_OK"; exit 1; fi
+          echo "BOOT_REPRO_OK"
