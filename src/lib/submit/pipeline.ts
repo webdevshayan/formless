@@ -7,7 +7,7 @@ import type { FormField } from '@/lib/forms/schema';
 import { ipHash } from '@/lib/iphash';
 import { countRecentSubmissions } from '@/lib/ratelimit-db';
 import { scoreSubmission, type SpamResult } from '@/lib/spam/scorer';
-import { HONEYPOT_FIELD, validateSubmissionData, type DataValidation } from './data';
+import { HONEYPOT_FIELD, type DataValidation } from './data';
 
 /**
  * Submit pipeline steps 3–7 (api.md §5): rate limit, quota guard, field

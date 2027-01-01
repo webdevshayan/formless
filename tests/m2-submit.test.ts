@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db/client';
 import { submissions } from '@/db/schema';
@@ -6,7 +6,7 @@ import { GET as submitGet, OPTIONS as submitOptions, POST as submitRoute } from 
 import { GET as csrfRoute } from '@/app/f/[formId]/csrf/route';
 import { GET as listSubsRoute } from '@/app/api/forms/[formId]/submissions/route';
 import { createTestUser, VALID_FIELDS, type TestUser } from './helpers/api';
-import { cookieMap, envelopeOf, makeRequest, paramsOf } from './helpers/http';
+import { envelopeOf, makeRequest, paramsOf } from './helpers/http';
 import { resetTables } from './helpers/db';
 import { resetRateLimitsForTests } from '@/lib/ratelimit';
 import { issueCsrfToken } from '@/lib/csrf';

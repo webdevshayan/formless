@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { enforceSessionRateLimit, requireUser } from '@/lib/auth/guard';
 import { ApiError, apiHandler } from '@/lib/http';
 import { findOwnedForm } from '@/lib/forms/repo';
-import { listSubmissionsPage } from '@/lib/submissions/repo';
 import { buildSubmissionsCsv } from '@/lib/submissions/csv';
 
 export const runtime = 'nodejs';

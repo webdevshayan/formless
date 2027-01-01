@@ -15,7 +15,12 @@ export function makeRequest(path: string, opts: RequestOptions = {}): NextReques
     .map(([k, v]) => `${k}=${v}`)
     .join('; ');
   if (cookieHeader) headers.set('cookie', cookieHeader);
-  const init: RequestInit = { method: opts.method ?? 'GET', headers };
+  // Structurally typed (not DOM RequestInit): NextRequest's RequestInit narrows
+  // `signal` to AbortSignal | undefined and rejects the DOM type's null.
+  const init: { method: string; headers: Headers; body?: string } = {
+    method: opts.method ?? 'GET',
+    headers,
+  };
   if (opts.body !== undefined) {
     headers.set('content-type', 'application/json');
     init.body = JSON.stringify(opts.body);

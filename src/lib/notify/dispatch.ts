@@ -5,6 +5,8 @@ import { notificationDeliveries, submissions } from '@/db/schema';
 import { nowSeconds } from '@/lib/auth/store';
 import type { FormConfig } from '@/lib/forms/schema';
 import type { NotificationProvider, NotificationPayload, SendResult } from './types';
+import { ResendEmailProvider } from './email';
+import { TelegramProvider } from './telegram';
 import { SPAM_THRESHOLDS } from '@/lib/spam/scorer';
 
 /**
@@ -85,8 +87,5 @@ async function recordDelivery(
 }
 
 export function defaultProviders(): NotificationProvider[] {
-  // lazy requires to keep route modules light
-  const { TelegramProvider } = require('@/lib/notify/telegram') as typeof import('@/lib/notify/telegram');
-  const { ResendEmailProvider } = require('@/lib/notify/email') as typeof import('@/lib/notify/email');
   return [new TelegramProvider(), new ResendEmailProvider()];
 }

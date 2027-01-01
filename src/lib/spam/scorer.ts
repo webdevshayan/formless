@@ -52,8 +52,6 @@ export function countUrls(text: string): number {
   return (text.match(/https?:\/\/\S+/gi) ?? []).length;
 }
 
-const URL_PATTERN = /https?:\/\/\S+/gi;
-
 export function gibberishRatio(text: string): number {
   const words = text.toLowerCase().split(/\s+/).filter((w) => /^[a-z]{4,}$/.test(w));
   if (words.length === 0) return 0;
