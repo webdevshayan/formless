@@ -1,0 +1,10 @@
+# dependencies / build output
+node_modules/
+.next/
+.vercel/
+*.tsbuildinfo
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
