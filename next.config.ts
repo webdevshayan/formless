@@ -1,5 +1,21 @@
 import type { NextConfig } from 'next';
 
+// Security-headers audit (2027-01): CSP for the frameable customer-embed
+// fallback routes (/f/{id}, /embed/{id}, /embed.js) — same policy as app-wide
+// but WITHOUT frame-ancestors, because those pages exist to be embedded in
+// customer sites (ADR-003); their framing stays guarded by the X-Frame-Options
+// exemptions below. 'unsafe-inline' in script-src is required by Next's
+// inline RSC bootstrap scripts (upgrade path: per-request nonces via
+// middleware, then drop it).
+const EMBED_CSP = {
+  key: 'Content-Security-Policy',
+  value:
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+    "font-src 'self' data:; connect-src 'self'; base-uri 'self'; " +
+    "form-action 'self'; object-src 'none'",
+};
+
 const nextConfig: NextConfig = {
   // ADR-003: /embed.js is a static, prebuilt asset cached forever.
   async headers() {
@@ -31,8 +47,34 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Security-headers audit (2027-01): app-wide CSP on every route that
+        // is not a customer-embed fallback (same exclusion pattern as the
+        // X-Frame-Options rule above).
+        source: '/((?!f/|embed).*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+              "style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+              "font-src 'self' data:; connect-src 'self'; base-uri 'self'; " +
+              "form-action 'self'; frame-ancestors 'self'; object-src 'none'",
+          },
+        ],
+      },
+      {
+        // Frameable fallback pages: same policy without frame-ancestors.
+        source: '/f/:path*',
+        headers: [EMBED_CSP],
+      },
+      {
+        source: '/embed/:path*',
+        headers: [EMBED_CSP],
+      },
+      {
         source: '/embed.js',
         headers: [
+          EMBED_CSP,
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
